@@ -45,7 +45,9 @@ jobs:
         uses: actions/checkout@v4
       - name: Get version tag
         id: get_tag
-        run: echo "VERSION=$(echo "${{ needs.release-please.outputs.tag_name }}" | cut -c 1-)" >> $GITHUB_OUTPUT
+        env:
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: echo "VERSION=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@v5
