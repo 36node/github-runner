@@ -1,25 +1,20 @@
 # github-runner
 
-这是 36node 团队通用 github runner
+36node 共享 GitHub Actions runner，基于 actions-runner 2.338.2，仅构建 linux/amd64。
 
-updated 2026-01-22
+| Profile | Node | pnpm | 镜像标签 |
+| --- | --- | --- | --- |
+| default | 22.23.4 | 10.28.1 | `pr-N` / `vX.Y.Z` / `latest` |
+| mekong | 24.20.0 | 11.24.0 | `pr-N-mekong` / `vX.Y.Z-mekong` / `latest-mekong` |
 
-## build 指令
+统一镜像地址为 `harbor.36node.com/36node/github-runner`。部署固定 digest，避免共享 `latest` 更新影响其他项目。
+
+镜像预装 Node、pnpm、Python 3、Git、flock、Docker Buildx 0.38.1、Compose 5.8.1、MinIO client 与 Chromium 系统依赖。Node、Buildx、Compose、mc 下载校验 SHA-256；浏览器由各项目按需安装。
+
+Action archive、Git object、pnpm store 的跨 job 缓存依赖 ARC 挂载 PVC，不能只通过镜像内目录实现。仓库和私有凭证不写入镜像；内网 npm/Turbo 地址由 runner 部署环境配置。
+
+本地构建 Mekong profile：
 
 ```sh
-docker buildx build --platform=linux/amd64 --push -t harbor.36node.com/common/actions-runner:latest .
+docker buildx build --platform linux/amd64 --build-arg NODE_VERSION=24.20.0 --build-arg PNPM_VERSION=11.24.0 -t github-runner:mekong .
 ```
-
-## 包含以下软件
-
-- curl
-- make
-- bash
-- jq
-- nodejs 22
-- pnpm 10
-
-## customize
-
-- 如果是通用的需求，可以给本工程发 PR。
-- 如果有特殊的需要，可以从这个镜像或者原始镜像开始重新写一个。

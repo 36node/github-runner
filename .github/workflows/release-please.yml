@@ -31,6 +31,15 @@ jobs:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created }}
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - suffix: ''
+            node: 22.23.4
+            pnpm: 10.28.1
+          - suffix: -mekong
+            node: 24.20.0
+            pnpm: 11.24.0
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,10 +53,8 @@ jobs:
           images: |
             ${{ env.DOCKER_IMAGE }}
           tags: |
-            ${{ steps.get_tag.outputs.VERSION }}
-            latest
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+            ${{ steps.get_tag.outputs.VERSION }}${{ matrix.suffix }}
+            latest${{ matrix.suffix }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Login to Harbor
@@ -60,6 +67,10 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64
+          build-args: |
+            NODE_VERSION=${{ matrix.node }}
+            PNPM_VERSION=${{ matrix.pnpm }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
