@@ -36,7 +36,7 @@ ARG COMPOSE_VERSION=v5.8.1
 RUN mkdir -p /home/runner/.docker/cli-plugins && \
   curl --fail --location --retry 3 "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-amd64" -o /tmp/buildx-${BUILDX_VERSION}.linux-amd64 && \
   curl --fail --location --retry 3 "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/checksums.txt" -o /tmp/buildx-checksums && \
-  cd /tmp && grep " buildx-${BUILDX_VERSION}.linux-amd64$" buildx-checksums | sha256sum -c - && \
+  cd /tmp && grep " [*]buildx-${BUILDX_VERSION}.linux-amd64$" buildx-checksums | sha256sum -c - && \
   mv buildx-${BUILDX_VERSION}.linux-amd64 /home/runner/.docker/cli-plugins/docker-buildx && \
   curl --fail --location --retry 3 "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64" -o docker-compose-linux-x86_64 && \
   curl --fail --location --retry 3 "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64.sha256" -o compose.sha256 && \
