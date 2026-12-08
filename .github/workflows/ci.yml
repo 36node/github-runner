@@ -5,15 +5,16 @@ on:
     branches:
       - main
   pull_request:
-    types: [opened, reopened, edited, synchronize]
+    types: [opened, reopened, synchronize]
     branches:
       - main
 
 
-permissions: write-all
+permissions:
+  contents: read
 
 env:
-  DOCKER_IMAGE: harbor.36node.com/common/actions-runner
+  DOCKER_IMAGE: harbor.36node.com/36node/github-runner
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,6 +23,18 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: default
+            node: 22.23.4
+            pnpm: 10.28.1
+            suffix: ''
+          - profile: mekong
+            node: 24.20.0
+            pnpm: 11.24.0
+            suffix: -mekong
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,14 +46,12 @@ jobs:
             ${{ env.DOCKER_IMAGE }}
           # generate Docker tags based on the following events/attributes
           tags: |
-            type=ref,event=branch
-            type=ref,event=pr
+            type=ref,event=branch,suffix=${{ matrix.suffix }}
+            type=ref,event=pr,suffix=${{ matrix.suffix }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=sha
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+            type=sha,format=long,suffix=${{ matrix.suffix }}
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Login to Harbor
@@ -53,8 +64,12 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64
+          build-args: |
+            NODE_VERSION=${{ matrix.node }}
+            PNPM_VERSION=${{ matrix.pnpm }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ env.DOCKER_IMAGE }}
-          cache-to: type=inline
+          cache-from: type=registry,ref=${{ env.DOCKER_IMAGE }}:buildcache-${{ matrix.profile }}
+          cache-to: type=registry,ref=${{ env.DOCKER_IMAGE }}:buildcache-${{ matrix.profile }},mode=max
