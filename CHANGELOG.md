@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/36node/github-runner/compare/v1.5.5...v1.6.0) (2026-12-08)
+
+
+### Features
+
+* add pinned Mekong runner profile and cache tooling ([#24](https://github.com/36node/github-runner/issues/24)) ([e95e041](https://github.com/36node/github-runner/commit/e95e041058adb4d1070acf3ff4e5da40561a92bb))
+
 ## [1.5.5](https://github.com/36node/github-runner/compare/v1.5.4...v1.5.5) (2026-11-03)
 
 
