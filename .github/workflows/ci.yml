@@ -60,7 +60,10 @@ jobs:
           registry: harbor.36node.com
           username: "${{ secrets.HARBOR_USERNAME }}"
           password: "${{ secrets.HARBOR_PASSWORD }}"
+      - name: Test release tooling
+        run: node --test .github/scripts/*.test.cjs
       - name: Build and push
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -73,3 +76,30 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=registry,ref=${{ env.DOCKER_IMAGE }}:buildcache-${{ matrix.profile }}
           cache-to: type=registry,ref=${{ env.DOCKER_IMAGE }}:buildcache-${{ matrix.profile }},mode=max
+      - name: Verify published runtime
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="$DOCKER_IMAGE@$IMAGE_DIGEST"
+          test "$(docker run --rm --entrypoint node "$image" --version)" = "v${{ matrix.node }}"
+          test "$(docker run --rm --entrypoint pnpm "$image" --version)" = "${{ matrix.pnpm }}"
+      - name: Record verified image
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const e = process.env;
+          fs.writeFileSync('verified-image.json', JSON.stringify({
+            sha: e.GITHUB_SHA, run: e.GITHUB_RUN_ID, attempt: e.GITHUB_RUN_ATTEMPT,
+            profile: e.PROFILE, digest: e.IMAGE_DIGEST,
+          }));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-image-${{ matrix.profile }}-${{ github.run_attempt }}
+          path: verified-image.json
+          retention-days: 90
+          if-no-files-found: error

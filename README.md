@@ -18,3 +18,19 @@ Action archive、Git object、pnpm store 的跨 job 缓存依赖 ARC 挂载 PVC�
 ```sh
 docker buildx build --platform linux/amd64 --build-arg NODE_VERSION=24.20.0 --build-arg PNPM_VERSION=11.24.0 -t github-runner:mekong .
 ```
+
+### Release image promotion
+
+CI builds both profiles, runs the published images to check Node and pnpm versions,
+and uploads a digest record for each profile. Release waits for a successful
+`ci.yml` main push at the exact release SHA, downloads records from that run and
+attempt, and promotes the existing digests to `vX.Y.Z` / `vX.Y.Z-mekong`.
+It does not rebuild images. Only the latest GitHub release updates `latest` and
+`latest-mekong`; an existing version with a different digest is rejected.
+
+Records expire after 90 days. Missing records, failed CI, or registry errors stop
+publication. For recovery, rerun **all** CI jobs at the release commit to produce
+both records for the same attempt, then rerun the release workflow. Releases from
+before this workflow do not have records and cannot be promoted through it.
+
+Validate release tooling with `node --test .github/scripts/*.test.cjs`.

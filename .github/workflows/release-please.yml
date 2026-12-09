@@ -4,77 +4,94 @@ on:
   push:
     branches:
       - main
-      - release*
 
-permissions: write-all
+permissions:
+  contents: read
 
 env:
   DOCKER_IMAGE: harbor.36node.com/36node/github-runner
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
         with:
           release-type: simple
 
-  docker:
+  verified-ci:
     needs: release-please
-    if: ${{ needs.release-please.outputs.release_created }}
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - suffix: ''
-            node: 22.23.4
-            pnpm: 10.28.1
-          - suffix: -mekong
-            node: 24.20.0
-            pnpm: 11.24.0
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.ci.outputs.run_id }}
+      attempt: ${{ steps.ci.outputs.attempt }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Get version tag
-        id: get_tag
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        id: ci
         env:
-          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: echo "VERSION=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-      - name: Docker meta
-        id: meta
-        uses: docker/metadata-action@v5
+          RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
         with:
-          images: |
-            ${{ env.DOCKER_IMAGE }}
-          tags: |
-            ${{ steps.get_tag.outputs.VERSION }}${{ matrix.suffix }}
-            latest${{ matrix.suffix }}
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      - name: Login to Harbor
-        uses: docker/login-action@v3
+          script: |
+            const { waitForCI } = require('./.github/scripts/wait-ci.cjs');
+            await waitForCI({ github, context, core, sha: process.env.RELEASE_SHA });
+
+  docker:
+    needs: [release-please, verified-ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [default, mekong]
+    env:
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+      RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+      CI_RUN_ID: ${{ needs.verified-ci.outputs.run_id }}
+      CI_ATTEMPT: ${{ needs.verified-ci.outputs.attempt }}
+      PROFILE: ${{ matrix.profile }}
+      RECORD_PATH: verified/verified-image.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-image-${{ matrix.profile }}-${{ needs.verified-ci.outputs.attempt }}
+          path: verified
+          run-id: ${{ needs.verified-ci.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
           registry: harbor.36node.com
-          username: "${{ secrets.HARBOR_USERNAME }}"
-          password: "${{ secrets.HARBOR_PASSWORD }}"
-      - name: Build and push
-        uses: docker/build-push-action@v6
+          username: ${{ secrets.HARBOR_USERNAME }}
+          password: ${{ secrets.HARBOR_PASSWORD }}
+      - name: Check latest release
+        id: latest
+        uses: actions/github-script@v7
         with:
-          context: .
-          platforms: linux/amd64
-          build-args: |
-            NODE_VERSION=${{ matrix.node }}
-            PNPM_VERSION=${{ matrix.pnpm }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=registry,ref=${{ env.DOCKER_IMAGE }}
-          cache-to: type=inline
+          script: |
+            const { data } = await github.rest.repos.getLatestRelease(context.repo);
+            core.setOutput('publish', data.tag_name === process.env.RELEASE_TAG);
+      - name: Promote verified CI image
+        env:
+          PUBLISH_LATEST: ${{ steps.latest.outputs.publish }}
+        run: bash .github/scripts/promote-image.sh
